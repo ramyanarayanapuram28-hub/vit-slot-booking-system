@@ -1,0 +1,155 @@
+================================================================================
+VIT SLOT & RESOURCE BOOKING SYSTEM — COMPLETE STEP-BY-STEP PROJECT GUIDE
+================================================================================
+
+1. PROJECT OVERVIEW & GOALS
+--------------------------------------------------------------------------------
+- Project Name: VIT Slot & Resource Booking System
+- Purpose: End-to-end resource and time-slot booking application for campus
+  spaces (labs, discussion rooms, seminar halls) with overlap prevention and
+  booking cancellation.
+- Stack:
+  * Database: Oracle AI Database 26ai Free (Pluggable DB: FREEPDB1,
+    host/port: localhost:1521, schema user: ramya)
+  * Backend: Java (JDK + com.sun.net.httpserver + JDBC / ojdbc11)
+  * Frontend: HTML, CSS, and Vanilla JavaScript (frontend-web/index.html)
+  * Version Control: Git & GitHub (main branch)
+
+
+2. PREREQUISITES & ENVIRONMENT REQUIREMENTS
+--------------------------------------------------------------------------------
+- Operating System: Windows with PowerShell and VS Code
+- Database: Oracle 26ai Free installed and running with FREEPDB1 accessible
+  at localhost:1521
+- Java: JDK installed and available on PATH (javac and java working)
+- JDBC Driver: Oracle JDBC JARs (including ojdbc11.jar) placed inside
+  backend-java/lib/
+- Environment Variables (set in the terminal running Java/API):
+  * ORACLE_JDBC_URL = jdbc:oracle:thin:@localhost:1521/FREEPDB1
+  * ORACLE_DB_USER = ramya
+  * ORACLE_DB_PASSWORD = <your-oracle-password>
+  (Never hardcode passwords in source files or commit secrets to Git.)
+
+
+3. PROJECT DIRECTORY STRUCTURE
+--------------------------------------------------------------------------------
+vit-slot-booking-system/
+├── .gitignore
+├── README.md
+├── PROJECT_GUIDE.txt
+├── sql/
+│   ├── 01_schema_oracle.sql
+│   ├── 02_seed_data.sql
+│   └── 03_queries_and_checks.sql
+├── backend-java/
+│   ├── lib/
+│   │   └── ojdbc11.jar (and companion Oracle JARs)
+│   ├── out/                              (compiled .class files; ignore in Git)
+│   └── src/com/vit/booking/
+│       ├── model/
+│       │   ├── BookingStatus.java
+│       │   ├── Resource.java
+│       │   └── Booking.java
+│       ├── exception/
+│       │   └── BookingValidationException.java
+│       ├── service/
+│       │   └── BookingService.java
+│       ├── repository/
+│       │   ├── OracleConnectionConfig.java
+│       │   └── OracleBookingRepository.java
+│       ├── api/
+│       │   └── BookingApiServer.java
+│       ├── BookingAppDemo.java
+│       └── OracleDbTestDemo.java
+├── frontend-web/
+│   └── index.html
+└── docs/
+    └── debugging-log.md
+
+
+4. STEP-BY-STEP BUILD & VERIFICATION GUIDE
+--------------------------------------------------------------------------------
+Step A — Set Up Oracle Schema & Seed Data
+1. Connect to Oracle 26ai and switch to FREEPDB1 under the ramya schema.
+2. In SQL*Plus, run:
+     SET DEFINE OFF;
+   so '&' characters in strings/scripts are not treated as substitution prompts.
+3. Execute sql/01_schema_oracle.sql to create tables (resources, bookings,
+   booking_audit), constraints, and indexes.
+4. Execute sql/02_seed_data.sql to populate initial resources (such as LAB-301,
+   ROOM-204, HALL-02) and sample bookings.
+5. Run sql/03_queries_and_checks.sql to verify row counts, constraints,
+   reporting queries, and overlap query execution plans.
+
+Step B — Compile Java Backend & API Server
+1. Open PowerShell in D:\rprojects\vit-slot-booking-system.
+2. Compile all Java source files against backend-java/lib/* into
+   backend-java/out:
+     javac -cp "backend-java\lib\*" -d backend-java\out (Get-ChildItem -Path backend-java\src -Recurse -Filter *.java).FullName
+
+Step C — Configure Environment Variables & Start BookingApiServer
+1. In your server terminal (Terminal 1), set the Oracle connection variables:
+     $env:ORACLE_JDBC_URL = "jdbc:oracle:thin:@localhost:1521/FREEPDB1"
+     $env:ORACLE_DB_USER = "ramya"
+     $env:ORACLE_DB_PASSWORD = "<your-oracle-password>"
+2. Start the HTTP API server on http://localhost:8080:
+     java -cp "backend-java\out;backend-java\lib\*" com.vit.booking.api.BookingApiServer
+
+Step D — Test API Endpoints
+1. Health check:
+     Invoke-RestMethod -Uri "http://localhost:8080/api/health"
+2. List resources:
+     Invoke-RestMethod -Uri "http://localhost:8080/api/resources" | Format-Table -AutoSize
+3. List bookings:
+     Invoke-RestMethod -Uri "http://localhost:8080/api/bookings" | Format-Table -AutoSize
+4. Create a booking (POST /api/bookings -> expect 201 Created):
+     $body = '{"resourceId":3,"bookedBy":"ramya.cse@vit.ac.in","purpose":"Placement Prep Mock Talk","startTime":"2026-12-20T10:00:00","endTime":"2026-12-20T11:30:00"}'
+     Invoke-RestMethod -Uri "http://localhost:8080/api/bookings" -Method Post -ContentType "application/json" -Body $body
+5. Test overlapping slot on the same resource (POST /api/bookings -> expect 409):
+     $overlapBody = '{"resourceId":3,"bookedBy":"team.beta@vit.ac.in","purpose":"Overlapping Slot Test","startTime":"2026-12-20T10:30:00","endTime":"2026-12-20T12:00:00"}'
+     try {
+         Invoke-RestMethod -Uri "http://localhost:8080/api/bookings" -Method Post -ContentType "application/json" -Body $overlapBody
+     } catch {
+         $_.Exception.Response.StatusCode.value__
+     }
+6. Cancel a booking via POST /api/bookings/cancel with {"bookingId": <id>}.
+
+Step E — Run & Test the Web Frontend (frontend-web/index.html)
+1. Keep BookingApiServer running on http://localhost:8080.
+2. Open frontend-web/index.html in a browser or VS Code preview tab.
+3. Verify:
+   - API health badge shows connected status.
+   - Resources load into the dropdown and resource list.
+   - Creating a booking adds a CONFIRMED row.
+   - Overlapping time slots display a 409 conflict error.
+   - Clicking Cancel marks a booking CANCELLED and removes its Cancel button.
+   - Search box, Status filter, and Resource filter narrow down rows live.
+
+Step F — Stop the Server Cleanly
+- Click into the terminal running BookingApiServer and press Ctrl+C.
+
+
+5. COMMON ISSUES & FIXES SUMMARY
+--------------------------------------------------------------------------------
+- ORA-01017 (invalid credential / logon denied): Ensure you connect to FREEPDB1
+  as ramya and export ORACLE_JDBC_URL, ORACLE_DB_USER, and ORACLE_DB_PASSWORD
+  in the exact terminal where BookingApiServer is started.
+- SQL*Plus '&' prompt: Run "SET DEFINE OFF;" before scripts/inserts containing '&'.
+- ORA-02291 (foreign key violation): Seed the resources table first via
+  02_seed_data.sql before inserting bookings.
+- ORA-00001 (unique constraint violation): Expected when re-running seed inserts
+  for already-existing unique resource codes.
+- 409 Conflict on booking: Expected when a proposed slot overlaps an existing
+  CONFIRMED booking on the same resource.
+
+
+6. GIT & GITHUB DEPLOYMENT WORKFLOW
+--------------------------------------------------------------------------------
+1. Check repository status, remote, and branch:
+     git status
+     git remote -v
+     git branch -a
+2. Stage changes, commit with a clear message, and push to origin/main:
+     git add .
+     git commit -m "Add PROJECT_GUIDE.txt and finalize repository documentation"
+     git push origin main
